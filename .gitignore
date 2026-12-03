@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# 运行时数据（自选股、设置、日志都在本地，不进仓库）
+data/
+
+# 日志
+runbat.log
+server.log
+server.err
+
+# 系统
+.DS_Store
+Thumbs.db

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>主力雷达 · 个股资金实时盯盘</title>
+<link rel="stylesheet" href="style.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23f6465d' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23f6465d'/%3E%3C/svg%3E" />
+<script>
+/* 首帧就套用上次保存的配色，避免闪一下默认深色 */
+try {
+  var _t = localStorage.getItem('radar_theme');
+  if (_t) {
+    var _o = JSON.parse(_t), _r = document.documentElement;
+    for (var _k in _o) { if (_k.indexOf('--') === 0) _r.style.setProperty(_k, _o[_k]); }
+  }
+} catch (e) {}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo"></span>
+    <div>
+      <h1>主力雷达</h1>
+      <p>个股主力资金 · 逐笔大单 · 龙虎榜</p>
+    </div>
+  </div>
+
+  <div class="statusline">
+    <span id="sessionPill" class="pill">—</span>
+    <span id="pollPill" class="pill ghost">—</span>
+    <span class="pill ghost" id="srcPill" title="数据直接在浏览器里从腾讯/东财拉取，无需服务器">直连数据源</span>
+  </div>
+
+  <div class="tools">
+    <div class="searchbox">
+      <input id="searchInput" type="text" placeholder="代码 / 名称 / 拼音，回车加自选" autocomplete="off" spellcheck="false" />
+      <div id="searchDrop" class="dropdown hidden"></div>
+    </div>
+    <button class="btn" id="btnRefresh">刷新</button>
+    <button class="btn ghost" id="btnSettings">设置</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="pane pane-watch">
+    <div class="pane-head">
+      <h2>自选股 <span id="watchCount" class="muted"></span></h2>
+      <button class="btn tiny ghost" id="btnAdd">+</button>
+    </div>
+    <div class="summary">
+      <div class="sum-main">
+        <span class="k">合计主力净额</span>
+        <span class="v" id="sumMain">—</span>
+      </div>
+      <div class="sum-sub">
+        <span><i class="dot up"></i><b id="sumIn">0</b> 流入</span>
+        <span><i class="dot down"></i><b id="sumOut">0</b> 流出</span>
+      </div>
+    </div>
+    <div id="watchlist" class="watchlist"></div>
+  </aside>
+
+  <section class="pane pane-detail">
+    <div class="detail-head">
+      <div class="title">
+        <h2 id="dName">—</h2>
+        <span id="dCode" class="code">—</span>
+        <span id="dTags" class="tags"></span>
+      </div>
+      <div class="price">
+        <span id="dPrice" class="p">—</span>
+        <span id="dChange" class="c">—</span>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="block-head">
+        <h3>主力资金拆解</h3>
+        <span class="muted small" id="flowNote"
+          title="本页四档由逐笔成交自行归类：每笔按金额分档，按主动买/主动卖计。中性盘（价格没动的成交）单列，不计入任何一边。券商软件的净额会把中性盘按各自规则归边，所以数字会有差异——两边都是对的，只是分类规则不同。">逐笔归类 · 实时</span>
+      </div>
+      <div class="mainstrip" id="mainStrip"></div>
+      <table class="ftable" id="flowTable"></table>
+    </div>
+
+    <div class="block">
+      <div class="block-head">
+        <h3>逐笔大单 · 盘中实时</h3>
+        <span class="muted small" id="tickNote">—</span>
+      </div>
+      <div id="tickStats" class="statgrid"></div>
+      <div id="tickFlow" class="tickflow"></div>
+      <p class="hint tickhint">
+        逐笔成交里<b>没有席位信息</b>，盘中无法区分「机构专用」和具体某个游资营业部。
+        能看到的是单笔金额结构：大额集中扫单，还是小笔分散买入。真实席位只有龙虎榜，收盘后才公布。
+      </p>
+    </div>
+
+    <div class="block">
+      <div class="block-head">
+        <h3>机构 · 游资 · 北向</h3>
+        <span class="muted small" id="lhbDate">龙虎榜（盘后公布）</span>
+      </div>
+      <table class="ftable" id="whoTable"></table>
+      <div id="seatList" class="seats"></div>
+    </div>
+
+    <div class="chart-wrap">
+      <div class="chart-head">
+        <h3>分时 &amp; 主力资金累计</h3>
+        <span class="muted small" id="chartNote">—</span>
+      </div>
+      <canvas id="chart"></canvas>
+    </div>
+  </section>
+
+  <aside class="pane pane-alerts">
+    <div class="pane-head"><h2>异动提醒</h2></div>
+    <div id="alertList" class="alertlist"></div>
+  </aside>
+</main>
+
+<div id="settingsMask" class="mask hidden">
+  <div class="drawer">
+    <div class="drawer-head">
+      <h2>设置</h2>
+      <button class="btn ghost tiny" id="btnCloseSettings">✕</button>
+    </div>
+    <div class="drawer-body">
+      <fieldset>
+        <legend>外观 · 背景色</legend>
+        <div class="swatches" id="themeSwatches"></div>
+        <label class="field"><span>自定义背景色</span><input type="color" id="themeColor" value="#080b10" /></label>
+      </fieldset>
+      <fieldset>
+        <legend>盘中提醒</legend>
+        <label class="field"><span>主力净额阈值（万）</span><input type="number" id="r_main" step="500" /></label>
+        <label class="field"><span>涨跌幅提醒（%）</span><input type="number" id="r_pct" step="0.5" /></label>
+        <label class="field"><span>轮询间隔（秒）</span><input type="number" id="r_interval" step="5" min="5" max="120" /></label>
+        <label class="field"><span>声音提示</span><input type="checkbox" id="r_sound" /></label>
+      </fieldset>
+      <p class="hint">静态版说明：数据由浏览器直连腾讯 / 东方财富。四档资金是按逐笔成交自行归类的（与券商软件同为「单笔成交金额」口径），所以和它们会有几万元的尾差。历史日线资金需要新浪接口，浏览器跨域取不到，静态版不提供。</p>
+    </div>
+    <div class="drawer-foot"><button class="btn" id="btnSaveSettings">保存</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
